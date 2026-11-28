@@ -1,5 +1,32 @@
 # Packet format
 
+## Frame
+
+Every packet is one frame: a 5-byte header followed by the payload. All integers are big-endian.
+
+| Offset | Size | Field         | Meaning                                                    |
+| ------ | ---- | ------------- | ---------------------------------------------------------- |
+| 0      | 1    | `packetId`    | Packet id (see below)                                      |
+| 1      | 4    | `payloadSize` | Payload length in bytes; the header's 5 bytes are not counted |
+| 5      | n    | payload       | Exactly `payloadSize` bytes; shorter or longer frames are rejected |
+
+Packet ids of the initialization packets: `AskIP` = 6, `AskIPAck` = 7, `Notify` = 15.
+
+An IP address is 4 bytes, one per octet; a port is 2 bytes (`u16`).
+
+## Role codes
+
+The role byte of `Notify`. Any other value, including 0, is rejected.
+
+| Code | Role   |
+| ---- | ------ |
+| 1    | Master |
+| 2    | Data   |
+| 3    | DNS    |
+| 4    | Client |
+
+## Packets
+
 In the payload, if it contains the file name and the binary file at the same time, this 2 information are separated by character `||`.
 
 | packetName         | payloadSize | Payload                                           | Purpose                                                                                                                                                         | From -> To                                                                                                            |
@@ -9,8 +36,8 @@ In the payload, if it contains the file name and the binary file at the same tim
 | RequestSendReplica | n           | `<Data Node IP>` `<port>` `<file name>`           | Current Master requests Data node to send a replica of a specific file to another Data node                                                                     | Current Master -> Data node                                                                                           |
 | SendReplica        | n           | `<file name>` `\|\|` `<binary>`                   | Transmit file replica                                                                                                                                           | Data node -> Data node                                                                                                |
 | SendReplicaAck     | n           | `<file name>`                                     | 2 Data nodes notify the Master the [**_Replication process_**](#replication) of specific file is done (ACK of replication)                                      | Data node -> Current Master                                                                                           |
-| AskIP              | 2           | `<port>`                                          | Ask the IP of the current Master node                                                                                                                           | Payload Client -> DNS                                                                                                 |
-| AskIPAck           | n           | `<Master address's IP>` `<Master address's port>` | DNS responses the current Master IP. If Master IP is available, 6 consecutive bytes in payload indicate the IP and port of Master. Otherwise, payload is empty. | DNS -> Client                                                                                                         |
+| AskIP              | 2           | `<port>`                                          | Ask the IP of the current Master node. The port is the one the sender listens on, so DNS replies there; the sender's IP comes from the socket                  | Data node -> DNS<br>Client -> DNS                                                                                      |
+| AskIPAck           | 0 or 6      | `<Master address's IP>` `<Master address's port>` | DNS responses the current Master IP. If Master IP is available, 6 consecutive bytes in payload indicate the IP (4 bytes) and port (2 bytes) of Master. Otherwise, payload is empty (size 0) | DNS -> Data node<br>DNS -> Client                                                                                      |
 | RequestFromClient  | n           | `<READ/WRITE>` `<Client's port>` `<file name>`    | Client asks to read/write specific file                                                                                                                         | Client -> Current Master<br>Client -> Data node                                                                       |
 | ResponseNodeIp     | n           | `<Data Node IP>` `<port>`                         | Master responses which Data node is keeping the file replica/ready to receive file                                                                              | Current Master -> Client                                                                                              |
 | ClientUpload       | n           | `<Client's port>` `<file name>` `\|\|` `<binary>` | Client writes (uploads) file                                                                                                                                    | Client -> Data node                                                                                                   |
@@ -18,6 +45,6 @@ In the payload, if it contains the file name and the binary file at the same tim
 | ClientRequestAck   | n           | `<READ/WRITE>` <Data node's port> `<filename>`    | Data node notifies the Master the reading/writing process from client is done                                                                                   | Data node -> Current Master                                                                                           |
 | StateSync          | n           | `<state>`                                         | Current Master node synchronizes its state with the backup Master                                                                                               | Current Master -> Backup Master                                                                                       |
 | StateSyncAck       | 0           | []                                                | ACK of state synchronization                                                                                                                                    | Backup Master -> Current Master                                                                                       |
-| Notify             | n           | `<role>` `<IP>` `<port>`                          | Either of 3 scenarios:<br>i. new Master node notifies to DNS<br>ii. new Data node notifies to current Master <br>iii. new Master notifies to current Master     | Master -> DNS<br>Master -> Master<br>Data node -> Master                                                              |
+| Notify             | 3           | `<role>` `<port>`                                 | Either of 3 scenarios:<br>i. new Master node notifies to DNS<br>ii. new Data node notifies to current Master <br>iii. new Master notifies to current Master. `<role>` is 1 byte (see [Role codes](#role-codes)), `<port>` is the port the sender listens on; the IP is not sent, the receiver takes it from the socket | Master -> DNS<br>Master -> Master<br>Data node -> Master                                                              |
 | ClientUploadAck    | 0           | []                                                | ClientUpload ACK                                                                                                                                                | Master/Data node -> Client                                                                                            |
 | GracefulShutdown   | 0           | []                                                | Used by frontend to shutdown DFS in mobile                                                                                                                      | Frontend -> Master/Data node                                                                                          |

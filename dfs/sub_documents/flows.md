@@ -95,7 +95,7 @@ This document describes the flows (actions) among components within the system a
 1. Client connects to DNS to ask the IP of current Master [`AskIP`]
 2. DNS responds with the IP [`AskIPAck`]
 3. Client connects to the current Master to ask to write a specific file [`RequestFromClient`]
-4. Master responds with the IP of a receiving node (either a Data node or the Master) that is ready to receive the file [`ResponseNodeIp`]
+4. Master responds with the IP of a Data node that is ready to receive the file [`ResponseNodeIp`]
 5. Client connects to the receiving node to write the file [`ClientUpload`]
 6. When the client finishes writing, the receiving node:
    1. notifies the Master that the writing process is done [`ClientRequestAck`]
@@ -104,9 +104,9 @@ This document describes the flows (actions) among components within the system a
 
 ## 4. Special cases
 
-### 4.1. Master designates itself
+### 4.1. Only Data nodes receive uploads
 
-- In step 4, Master can designate itself or another Data node inside the network and embeds that node's address in `ResponseNodeIp`
+- In step 4, Master always designates a Data node, never itself, and embeds that node's address in `ResponseNodeIp`
 
 ### 4.2. File is being read or written by another client
 

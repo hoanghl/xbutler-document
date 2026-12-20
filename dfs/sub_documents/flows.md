@@ -197,7 +197,7 @@ Periodically, the current Master checks the health status of each Data node, and
 ## 1. Associated nodes
 
 - Current Master
-- `N` Data nodes: `N` is applied universally across the network and is specified at start-up
+- Two Data nodes per file: the holder and the replica target
 
 ## 2. Packets
 
@@ -214,18 +214,19 @@ Triggered in 2 scenarios:
 
 Assume 2 Data nodes, A and B, where A holds the file X to be replicated:
 
-1. Current Master selects a new suitable Data node to store the file
+1. Current Master selects a Data node that does not hold the file, never the Master or the holder itself
 2. Current Master notifies A to send X to B [`RequestSendReplica`]
 3. A sends X to B [`SendReplica`]
-4. Both A and B send ACK to the current Master [`SendReplicaAck`]
+4. B sends ACK to the current Master after storing X [`SendReplicaAck`]
 5. Master updates the in-memory database about which nodes are holding X
 
-Data node selection: Master chooses the Data node holding the fewest files. The same strategy applies in both Send data and Replication.
+Data node selection: Master chooses the least-loaded Data node that does not hold the file. The same strategy applies in both Send data and Replication.
 
 ## 4. Special cases
 
-### 4.1. Fewer nodes than `N`
+### 4.1. Fewer Data nodes than copies
 
+- With one Data node, the file has one copy and no replica is made
 - Re-run Replication when a new node joins (planned, see [BACKLOG](../BACKLOG.md))
 
 # Graceful shutdown

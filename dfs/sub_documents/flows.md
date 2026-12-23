@@ -59,16 +59,20 @@ This document describes the flows (actions) among components within the system a
 1. Client connects to DNS to ask the IP of current Master [`AskIP`]
 2. DNS responds with the IP [`AskIPAck`]
 3. Client connects to the current Master to ask to read a specific file [`RequestFromClient`]
-4. Master responds with the IP of the Data node holding a file replica [`ResponseNodeIp`]
+4. Master responds with the IP of a Data node that already holds a recorded replica of the file, not any Data node [`ResponseNodeIp`]
 5. Client connects to the Data node to get the file [`RequestFromClient`]
-6. Data node responds with the file binary [`DataNodeSendData`]
-7. Data node sends ACK to the Master for finishing the reading process [`ClientRequestAck`]
+6. Data node reads its local store and responds with the file binary [`DataNodeSendData`]
+7. After serving the bytes, Data node sends ACK to the Master for finishing the reading process [`ClientRequestAck`]
 
 ## 4. Special cases
 
 ### 4.1. File is being written
 
-- No client can read a file while another client is writing it ([Consistency guarantee](../specification.md#consistency-guarantee))
+- No client can read a file while another client is writing it ([Consistency guarantee](../specification.md#consistency-guarantee)); read/write locking is not yet enforced and is deferred to M2.1 (`1219-tech-debts.md`).
+
+### 4.2. Read fails
+
+- The protocol has no error packet for a failed read; the client times out when no `DataNodeSendData` arrives.
 
 # Send data
 

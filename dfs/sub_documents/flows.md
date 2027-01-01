@@ -237,23 +237,27 @@ Data node selection: Master chooses the least-loaded Data node that does not hol
 
 ## 1. Associated nodes
 
-- Every node (Master, Data) and client
+- Master and Data nodes
+- DNS (TypeScript only; the Rust DNS does not stop on the packet)
+- A client does not handle the packet
 
 ## 2. Packets
 
-- `GracefulShutdown`: Front-end → Master / Data node
+- `GracefulShutdown`: Front-end → Master / Data node / DNS (TypeScript only)
 
 ## 3. Flows
 
-Each node (Master, Data) and client holds 3 threads, initialized at start-up:
+The two implementations stop differently: Rust stops its threads (3.1, 3.2), and TypeScript finishes started work first (3.3).
+
+In Rust, each node and client holds 3 threads, initialized at start-up:
 
 - Processor thread (**P**): handles every logic
 - Receiver thread (**R**): receives packets sent from other nodes/clients
 - Sender thread (**S**): delivers packets crafted by the Processor thread
 
-Graceful shutdown is triggered by **P**, e.g. when the front-end sends `GracefulShutdown`. A shutdown flag **F** is shared among the 3 threads: only **P** can modify it, the other threads read it. In parallel, **S** and **R** each shut down in their own way.
+Graceful shutdown is triggered by **P**, e.g. when a Master or Data node receives `GracefulShutdown`, or a client finishes its action. A shutdown flag **F** is shared among the 3 threads: only **P** can modify it, the other threads read it. In parallel, **S** and **R** each shut down in their own way.
 
-### 3.1. Receiver thread
+### 3.1. Rust: Receiver thread
 
 The main loop of **R** receives incoming packets with `listener.incoming()`:
 
@@ -261,9 +265,33 @@ The main loop of **R** receives incoming packets with `listener.incoming()`:
 2. **P** connects to **R** with `TcpStream::connect`
 3. The connection from **P** wakes **R** from the `listener.incoming()` loop; **R** reads **F** and breaks the loop
 
-### 3.2. Sender thread
+### 3.2. Rust: Sender thread
 
-The main loop of **S** is an infinite loop; at the beginning of the loop body, **S** checks with a timeout whether **P** has sent a packet via the channel. Therefore, **P** only needs to set the flag:
+The main loop of **S** takes packets from the channel and blocks until one arrives; it reads **F** for each packet it takes. Setting **F** alone therefore does not stop an idle **S**:
 
 1. **P** sets **F** to true
-2. **S** reads **F** at the beginning of the loop body and breaks the loop
+2. **P** sends a dummy `Heartbeat` through the channel to wake **S**
+3. **S** takes the next packet from the channel, reads **F** and breaks the loop without sending it
+
+**S** does not send the packets still queued, so sends that **P** queued just before the stop, such as acks, can be lost.
+
+### 3.3. TypeScript
+
+`dfs-ts` has no threads to wake:
+
+1. The node receives `GracefulShutdown` [`GracefulShutdown`]
+2. It closes its listener and ignores new frames and timers; `dfs serve` also cuts frames still being received
+3. It finishes the reads, writes and sends already started, including the sends their results trigger (e.g. `ClientUploadAck` and `ClientRequestAck` after a write), for up to 10 s
+4. It exits; work still unfinished after 10 s is logged and dropped
+
+`dfs serve` takes the same path on Ctrl+C or SIGTERM.
+
+## 4. Special cases
+
+### 4.1. The Master is not told about the stop
+
+A stopping node sends no notice, so until M2.2 (Data fault tolerance) the Master keeps choosing a stopped Data node. As a result:
+
+- An upload assigned to it fails
+- A read fails if it is the file's first recorded holder, even when another node has a copy
+- A replica it has not yet sent or received may never be made
